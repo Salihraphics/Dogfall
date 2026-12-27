@@ -1,0 +1,1 @@
+{"name":"dogfall","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node ../test/flight.test.mjs"},"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"0.28.2","three-mesh-bvh":"^0.9.9"}}
