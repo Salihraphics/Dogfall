@@ -1,5 +1,5 @@
 // Flight-model checks against published F-16C numbers. Run: node test/flight.test.mjs
-import { Flight, atmosphere, F16, KAAN, F15, KT, FT, R2D, D2R } from '../game/src/flight.js';
+import { Flight, atmosphere, F16, KAAN, F15, F22, KT, FT, R2D, D2R } from '../game/src/flight.js';
 const H = 1 / 120; let bad = 0;
 const ok = (n, v, a, b, u = '') => { const p = v >= a && v <= b; if (!p) bad++; console.log(`${p ? 'OK  ' : 'FAIL'} ${n}: ${v.toFixed(2)} ${u} [${a}..${b}]`); };
 const air = (ftAlt, mach, o = {}) => { const f = new Flight(); const h = ftAlt / FT; f.reset({ pos: [0, 0, -h], speed: mach * atmosphere(h).a, gear: false, ...o }); return f; };
@@ -48,5 +48,14 @@ for (const [ft, m0, lo, hi] of [[500, .9, 1.1, 1.25], [36000, 1.4, 1.85, 2.1], [
   ok('F-15 roll rate', e.p, k.p + 10, a.p - 30, 'deg/s'); ok('F-15 max g', e.g, 8.3, 9.7, 'g'); ok('F-15 time to 5 g', e.t5, a.t5 * 1.02, k.t5, 's');
   const f = new Flight(F15); f.reset({ pos: [0, 0, -2.34] }); run(f, 4, () => { f.input.brake = 1; }); ok('F-15 sits still', f.gs, 0, .3); ok('F-15 static pitch', f.theta * R2D, -2, 2, 'deg'); f.input.brake = 0;
   let lo; run(f, 30, () => { f.input.throttle = 1; f.input.pitch = f.cas > 145 ? (f.wow ? .6 : Math.max(-.2, Math.min(1, (10 * D2R - f.theta) * 4))) : 0; if (!lo && f.events.some(e => e.t === 'liftoff')) lo = f.cas; }); ok('F-15 lift-off', lo || 0, 140, 185, 'KCAS'); ok('F-15 climbs away', f.crashed ? 0 : f.alt, 150, 9999, 'm');
+}
+{ // F-22A: supercruise, thrust vectoring, best nose authority
+  const mk = (sp, h, m) => { const f = new Flight(sp); f.reset({ pos: [0, 0, -h], speed: m * atmosphere(h).a, gear: false }); return f; }, top = (sp, h, m, th) => { const f = mk(sp, h, m); run(f, 170, () => { f.fuel = 4000; f.input.throttle = th; level(f, h); }); return f.mach; };
+  ok('F-22 max Mach high', top(F22, 13000, 2, 1), 2.1, 2.35, 'M'); ok('F-22 max Mach low', top(F22, 150, .95, 1), 1.12, 1.28, 'M'); ok('F-22 supercruise (no AB)', top(F22, 12000, 1.6, .8), 1.5, 1.9, 'M');
+  const nose = (sp) => { const f = mk(sp, 3000, .28); f.fuel = sp.fuelMax * .5; let q = 0, a = 0; run(f, 5, (f, t) => { f.input.throttle = 1; f.input.pitch = 1; q = Math.max(q, f.w[1] * R2D); if (t > 3) a += f.alpha * R2D * H / 2; }); return { q, a }; }, n16 = nose(F16), n22 = nose(F22);
+  ok('F-22 slow pitch rate vs F-16', n22.q / n16.q, 1.1, 2.5, 'x'); ok('F-22 held AoA', n22.a, n16.a + 3, 36, 'deg');
+  const g = mk(F22, 1000, .8); g.fuel = 4000; run(g, 4, () => { g.input.throttle = 1; g.input.pitch = 1; }); ok('F-22 max g', g.maxG, 8.3, 9.7, 'g');
+  const f = new Flight(F22); f.reset({ pos: [0, 0, -1.94] }); run(f, 4, () => { f.input.brake = 1; }); ok('F-22 sits still', f.gs, 0, .3); ok('F-22 static pitch', f.theta * R2D, -2, 2, 'deg'); f.input.brake = 0;
+  let lo; run(f, 30, () => { f.input.throttle = 1; f.input.pitch = f.cas > 140 ? (f.wow ? .6 : Math.max(-.2, Math.min(1, (10 * D2R - f.theta) * 4))) : 0; if (!lo && f.events.some(e => e.t === 'liftoff')) lo = f.cas; }); ok('F-22 lift-off', lo || 0, 135, 185, 'KCAS'); ok('F-22 climbs away', f.crashed ? 0 : f.alt, 150, 9999, 'm');
 }
 console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);

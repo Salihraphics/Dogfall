@@ -26,3 +26,8 @@ Shape follows published photographs and dimensions (20.3 m long, 13.4 m span); i
 
 `f15/eshape.py`, `f15/eskin.py` (atlases `tex/e_*.png`), `f15/build.py` (writes `tex/_f15.blend`, same F-16 parts re-fitted), then `export.py f15`;
 render with `JET=f15 python3 kaan/render.py <view> <out>`. Stations scaled from a published three-view (19.43 m long, 13.05 m span).
+
+## F-22A
+
+`f22/rshape.py`, `f22/rskin.py` (atlases `tex/r_*.png`), `f22/build.py` (writes `tex/_f22.blend`), then `export.py f22`; render with `JET=f22`.
+Stations scaled from a published three-view (18.92 m long, 13.56 m span). `Vector_U_*` / `Vector_D_*` are the moving 2-D nozzle flaps.

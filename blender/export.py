@@ -1,4 +1,4 @@
-"""Game export: python3 export.py <0|1|2|kaan|f15>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
+"""Game export: python3 export.py <0|1|2|kaan|f15|f22>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
 import bpy, sys, os
 HERE = os.path.dirname(os.path.abspath(__file__)); KAAN = '' if sys.argv[1].isdigit() else sys.argv[1]; L = 1 if KAAN else int(sys.argv[1]); OUT = f"{HERE}/../game/public/assets/{KAAN if KAAN else f'f16_lod{L}'}.glb"
 bpy.ops.wm.open_mainfile(filepath=f'{HERE}/tex/_{KAAN}.blend' if KAAN else f'{HERE}/f16.blend' if L == 0 else f'{HERE}/tex/_lod1.blend'); S = bpy.context.scene; S.frame_set(1)
@@ -8,6 +8,7 @@ for o in list(bpy.data.objects):
 g = bpy.data.materials['Canopy_Glass']; g.node_tree.nodes.clear()
 for n in ('Canopy_Glass', 'HUD_Glass'):   # alpha glass for the realtime renderer
     m = bpy.data.materials[n]; nt = m.node_tree; nt.nodes.clear(); p = nt.nodes.new('ShaderNodeBsdfPrincipled'); q = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(p.outputs[0], q.inputs[0]); p.inputs['Base Color'].default_value = (.05, .055, .06, 1); p.inputs['Roughness'].default_value = .05; p.inputs['Alpha'].default_value = .28 if n[0] == 'C' else .12; m.surface_render_method = 'BLENDED'
+    if KAAN == 'f22' and n[0] == 'C': p.inputs['Base Color'].default_value = (.30, .17, .045, 1); p.inputs['Alpha'].default_value = .36   # gold-tinted canopy
 px = 2048 if KAAN else {0: 2048, 1: 1024, 2: 512}[L]
 for im in bpy.data.images:
     if im.size[0] > px: im.scale(px, px*im.size[1]//im.size[0])

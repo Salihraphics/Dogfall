@@ -54,6 +54,16 @@ export const F15 = {
   gear: [{ x: 4.65, y: 0, z: 2.4, k: 3.3e5, d: 4e4, steer: 1 }, { x: -.8, y: -1.6, z: 2.4, k: 9e5, d: 1.4e5 }, { x: -.8, y: 1.6, z: 2.4, k: 9e5, d: 1.4e5 }],
   body: [{ x: -6.9, y: -.75, z: .9, n: 'nozul' }, { x: -6.9, y: .75, z: .9, n: 'nozul' }, { x: 11, y: 0, z: .5, n: 'burun' }, { x: 3.5, y: 0, z: 1.07, n: 'hava alığı' }, { x: -3, y: -6.4, z: .2, n: 'sol kanat' }, { x: -3, y: 6.4, z: .2, n: 'sağ kanat' }, { x: -7.3, y: 0, z: -3.1, n: 'kuyruk' }],
 };
+// F-22A: size, weights, fuel, thrust class and top speeds are published; inertias, installed thrust and response rates are estimates.
+// tv: pitch thrust vectoring in degrees, arm: nozzle distance behind the CG.
+export const F22 = {
+  name: 'F-22A', S: 78.04, b: 13.56, c: 6.0,
+  Ixx: 52000, Iyy: 280000, Izz: 322000, Ixz: 1500, empty: 19700, fuelMax: 8165,
+  mil: 222000, max: 300000, tsfcMil: .75, tsfcAB: 1.95, idleFF: 2000,
+  gLim: 9, gNeg: -3, aLim: 32, pMax: 285, qMax: 38, agi: 1.15, tv: 20, arm: 5.4, cd0: 0, wd: .8, inl: .32, dry: .63, /* low-bypass engine: supercruise without afterburner */ vGear: 300, vne: 800, mmo: 2.25,
+  gear: [{ x: 5.3, y: 0, z: 2.0, k: 4.2e5, d: 5e4, steer: 1 }, { x: -.8, y: -1.6, z: 2.0, k: 1.2e6, d: 1.9e5 }, { x: -.8, y: 1.6, z: 2.0, k: 1.2e6, d: 1.9e5 }],
+  body: [{ x: -5.8, y: -.7, z: .45, n: 'nozul' }, { x: -5.8, y: .7, z: .45, n: 'nozul' }, { x: 10.7, y: 0, z: .4, n: 'burun' }, { x: 4, y: 0, z: 1.07, n: 'hava alığı' }, { x: -2.4, y: -6.7, z: .3, n: 'sol kanat' }, { x: -2.4, y: 6.7, z: .3, n: 'sağ kanat' }, { x: -7.6, y: 0, z: -2.9, n: 'kuyruk' }],
+};
 export class Flight {
   constructor(spec = F16) {
     this.spec = spec; this.ground = () => ({ h: 0, hard: true, water: false });
@@ -68,7 +78,7 @@ export class Flight {
     this.v = [speed * Math.cos(a), 0, speed * Math.sin(a)]; this.w = [0, 0, 0];
     this.el = 0; this.ail = 0; this.rud = 0; this.gearPos = gear ? 1 : 0; this.sb = 0; this.lef = 0; this.tef = gear ? 1 : 0;
     this.rpm = throttle; this.ab = 0; this.fuel = fuel * this.spec.fuelMax; this.input.throttle = throttle; this.input.gear = gear; this.input.brake = 0; this.input.speedbrake = false;
-    this.nz = speed > 10 ? 1 : 0; this.ny = 0; this.nzI = 0; this.pcf = 0; this.alpha = a; this.beta = 0; this.acc = 0; this.t = 0; this.crashed = null; this.wow = false; this.wowN = false; this.overG = 0; this.maxG = 1;
+    this.nz = speed > 10 ? 1 : 0; this.ny = 0; this.nzI = 0; this.pcf = 0; this.tv = 0; this.tvM = 0; this.alpha = a; this.beta = 0; this.acc = 0; this.t = 0; this.crashed = null; this.wow = false; this.wowN = false; this.overG = 0; this.maxG = 1;
     this.comp = [0, 0, 0]; this.stalled = false; this.gearBroken = false; this.airT = 0; this.derive();
   }
   get mass() { return this.spec.empty + this.fuel; }
@@ -153,7 +163,7 @@ export class Flight {
       const qd = (qc - q) * (landing || ground ? 7 : 10 * (s.agi || 1)); // rad/s2
       const c0 = this.coeffs(0, 0, 0), damp = t1(A.DAMP[6], c0.ai) * s.c * q / (2 * V);
       const mg = ground ? (this.Mg || 0) * clamp(I.pitch * 4, 0, 1) : 0; // wheel-reaction feed-forward for rotation and aerobraking
-      const need = (qd * s.Iyy - mg - (s.Izz - s.Ixx) * p * r - s.Ixz * (r * r - p * p)) / (qS * s.c) - damp;
+      const need = (qd * s.Iyy - mg - (s.Izz - s.Ixx) * p * r - s.Ixz * (r * r - p * p)) / (qS * s.c) - damp - this.tvM / (qS * s.c);
       // find stabilator deflection giving the needed Cm (monotonic in el)
       let lo = -25, hi = 25; for (let i = 0; i < 9; i++) { const m = (lo + hi) / 2; const cm = this.coeffs(m, 0, 0).cm; if (cm > need) lo = m; else hi = m; }
       this.elC = (lo + hi) / 2;
@@ -172,6 +182,7 @@ export class Flight {
     } else { this.elC = -I.pitch * 25; this.ailC = -I.roll * 21; this.rudC = -I.yaw * 30; }
     const act = (x, c, lim, rate) => x + clamp((clamp(c, -lim, lim) - x) * Math.min(1, 20.2 * dt), -rate * dt, rate * dt);
     this.el = act(this.el, this.elC, 25, 60); this.ail = act(this.ail, this.ailC, 21.5, 80); this.rud = act(this.rud, this.rudC, 30, 120);
+    if (s.tv) this.tv += clamp((ground ? 0 : clamp(this.elC * .8, -s.tv, s.tv)) - this.tv, -60 * dt, 60 * dt);
     this.lef += clamp((ground ? -2 : clamp(1.38 * ad - 9.05 * this.qbar / this.atm.p + 1.45, -2, 25)) - this.lef, -25 * dt, 25 * dt);
     this.tef += clamp(((I.gear && this.cas < 370) ? 1 : 0) - this.tef, -.4 * dt, .4 * dt);
     const sbt = I.speedbrake ? (landing && !this.wowN ? 43 / 60 : 1) : 0; this.sb += clamp(sbt - this.sb, -.6 * dt, .6 * dt);
@@ -183,7 +194,7 @@ export class Flight {
     if (!run) this.rpm += (-.25 - this.rpm) * dt * .3; else this.rpm += clamp(mil - this.rpm, -dt * .30, dt * lerp(.16, .45, clamp(this.rpm, 0, 1)));
     this.ab += clamp((this.rpm > .97 ? abc : 0) - this.ab, -dt * 1.6, dt * .8);
     const kft = this.alt * FT / 1000, M = this.mach, r = clamp(this.rpm, 0, 1);
-    const inl = 1 + (s.inl || 0) * clamp(M - 1.3, 0, 1.3), tm = s.mil * thrustFrac(A.MIL, M, kft) * inl, tx = s.max * thrustFrac(A.MAX, M, kft) * inl, idle = run ? s.mil * (.045 - .06 * M) * Math.exp(-kft / 40) : -s.mil * .06 * M;
+    const inl = 1 + (s.inl || 0) * clamp(M - 1.3, 0, 1.3), tm = s.mil * thrustFrac(A.MIL, M, kft) * inl * (1 + (s.dry || 0) * clamp(M - .9, 0, .9)), tx = s.max * thrustFrac(A.MAX, M, kft) * inl, idle = run ? s.mil * (.045 - .06 * M) * Math.exp(-kft / 40) : -s.mil * .06 * M;
     this.T = lerp(idle, tm, Math.pow(r, 1.35)) + (tx - tm) * this.ab;
     const den = Math.exp(-kft / 35);
     const ff = run ? s.idleFF * den * (1 - r) + s.tsfcMil * tm / 4.448 * Math.pow(r, 1.35) + (s.tsfcAB * tx - s.tsfcMil * tm) / 4.448 * this.ab : 0;
@@ -196,6 +207,7 @@ export class Flight {
     const c = this.coeffs(this.el, this.ail, this.rud), D = A.DAMP, ai = c.ai, kq = s.c / (2 * V), kb = s.b / (2 * V);
     let fx = qS * (c.cx + kq * t1(D[0], ai) * q) + this.T, fy = qS * (c.cy + kb * (t1(D[1], ai) * r + t1(D[2], ai) * p)), fz = qS * (c.cz + kq * t1(D[3], ai) * q);
     let L = qS * s.b * (c.cl + kb * (t1(D[4], ai) * r + t1(D[5], ai) * p)), Mm = qS * s.c * (c.cm + kq * t1(D[6], ai) * q), N = qS * s.b * (c.cn + kb * (t1(D[7], ai) * r + t1(D[8], ai) * p));
+    if (s.tv) { const t = this.T * Math.sin(this.tv * D2R); this.tvM = -t * s.arm; Mm += this.tvM; fz -= t; }
     // pre-stall buffet
     const buf = this.buffet = clamp((this.alpha * R2D - 14) / 14, 0, 1) * clamp(this.qbar / 8000, 0, 1.5) + (this.mach > .94 && this.mach < 1.03 ? .12 : 0) + this.sb * .12 * clamp(this.qbar / 20000, 0, 1);
     const nzAero = -fz / (m * G); this.ny = fy / (m * G);
@@ -253,7 +265,7 @@ export class Flight {
     this.p[0] += dt * (Q2[0] * b[0] + Q2[1] * b[1] + Q2[2] * b[2]); this.p[1] += dt * (Q2[3] * b[0] + Q2[4] * b[1] + Q2[5] * b[2]); this.p[2] += dt * (Q2[6] * b[0] + Q2[7] * b[1] + Q2[8] * b[2]);
     this.t += dt;
     // status
-    const ad = this.alpha * R2D; this.stalled = !this.wow && this.airT > 1 && (ad > 26.5 || (this.cas < 115 && ad > 20));
+    const ad = this.alpha * R2D; this.stalled = !this.wow && this.airT > 1 && (ad > Math.max(26.5, s.aLim + 2) || (this.cas < 115 && ad > 20));
     if (this.gearPos > .1 && this.cas > s.vGear + 40 && !this.gearBroken) { this.gearBroken = true; this.events.push({ t: 'gearfail' }); }
     if (this.agl < -3) this.crash('Yere çarptın');
   }
