@@ -35,6 +35,16 @@ export const F16 = {
   gear: [{ x: 3.5, y: 0, z: 1.92, k: 1.9e5, d: 2.2e4, steer: 1 }, { x: -.5, y: -1.18, z: 1.92, k: 5.2e5, d: 8e4 }, { x: -.5, y: 1.18, z: 1.92, k: 5.2e5, d: 8e4 }],
   body: [{ x: -5.0, y: 0, z: .78, n: 'nozul' }, { x: 8.6, y: 0, z: .1, n: 'burun' }, { x: 3.6, y: 0, z: 1.12, n: 'hava alığı' }, { x: -1.6, y: -4.9, z: -.1, n: 'sol kanat' }, { x: -1.6, y: 4.9, z: -.1, n: 'sağ kanat' }, { x: -4.6, y: 0, z: -3.2, n: 'kuyruk' }],
 };
+// KAAN: size, wing area and engine type are published; masses, inertias and the limits below are game estimates, set so it is
+// heavier, slower and lazier than the F-16.
+export const KAAN = {
+  name: 'KAAN', S: 71.6, b: 13.4, c: 6.3,
+  Ixx: 62000, Iyy: 305000, Izz: 355000, Ixz: 3200, empty: 17400, fuelMax: 8200,
+  mil: 124000, max: 206000, tsfcMil: .72, tsfcAB: 1.95, idleFF: 1800,
+  gLim: 7.5, gNeg: -2.5, aLim: 24, pMax: 215, qMax: 20, agi: .62, lag: .3, cd0: .0052, wd: .40, vGear: 300, vne: 750, mmo: 1.85,
+  gear: [{ x: 5.7, y: 0, z: 2.2, k: 4.2e5, d: 5e4, steer: 1 }, { x: -.9, y: -1.6, z: 2.2, k: 1.15e6, d: 1.8e5 }, { x: -.9, y: 1.6, z: 2.2, k: 1.15e6, d: 1.8e5 }],
+  body: [{ x: -7.0, y: -.74, z: .55, n: 'nozul' }, { x: -7.0, y: .74, z: .55, n: 'nozul' }, { x: 11.3, y: 0, z: 0, n: 'burun' }, { x: 6, y: 0, z: 1.0, n: 'hava alığı' }, { x: -2.9, y: -6.6, z: 0, n: 'sol kanat' }, { x: -2.9, y: 6.6, z: 0, n: 'sağ kanat' }, { x: -7.2, y: 0, z: -2.9, n: 'kuyruk' }],
+};
 export class Flight {
   constructor(spec = F16) {
     this.spec = spec; this.ground = () => ({ h: 0, hard: true, water: false });
@@ -49,7 +59,7 @@ export class Flight {
     this.v = [speed * Math.cos(a), 0, speed * Math.sin(a)]; this.w = [0, 0, 0];
     this.el = 0; this.ail = 0; this.rud = 0; this.gearPos = gear ? 1 : 0; this.sb = 0; this.lef = 0; this.tef = gear ? 1 : 0;
     this.rpm = throttle; this.ab = 0; this.fuel = fuel * this.spec.fuelMax; this.input.throttle = throttle; this.input.gear = gear; this.input.brake = 0; this.input.speedbrake = false;
-    this.nz = speed > 10 ? 1 : 0; this.ny = 0; this.nzI = 0; this.alpha = a; this.beta = 0; this.acc = 0; this.t = 0; this.crashed = null; this.wow = false; this.wowN = false; this.overG = 0; this.maxG = 1;
+    this.nz = speed > 10 ? 1 : 0; this.ny = 0; this.nzI = 0; this.pcf = 0; this.alpha = a; this.beta = 0; this.acc = 0; this.t = 0; this.crashed = null; this.wow = false; this.wowN = false; this.overG = 0; this.maxG = 1;
     this.comp = [0, 0, 0]; this.stalled = false; this.gearBroken = false; this.airT = 0; this.derive();
   }
   get mass() { return this.spec.empty + this.fuel; }
@@ -91,7 +101,7 @@ export class Flight {
     const sup = ramp(M, .88, 1.12, 0, 1), lift = M < .9 ? 1 + .12 * ramp(M, .5, .9, 0, 1) : lerp(1.12, clamp(1.12 / Math.sqrt(Math.max(M, 1)), .55, 1), sup);
     cz *= lift; cm *= lerp(1, .85, sup);
     const wave = interp([0, .85, .92, 1, 1.08, 1.2, 1.5, 1.8, 2.05, 2.3], [0, 0, .006, .0195, .0265, .0265, .0235, .021, .0205, .024], M);
-    const cl2 = cz * cz; cx -= wave + sup * .05 * cl2;
+    const cl2 = cz * cz; cx -= wave * (s.wd || 1) + (s.cd0 || 0) + sup * .05 * cl2;
     cm += sup * .13 * cz;                         // aerodynamic-centre moves aft: strongly stable when supersonic
     const eff = 1 - .45 * sup; dla *= eff; dnr *= eff; dna *= eff; dlr *= eff;
     // configuration
@@ -113,13 +123,14 @@ export class Flight {
     if (qS > 25 * s.S) {
       const gmax = I.limiter ? Math.min(s.gLim, ad < 15 ? s.gLim : ramp(ad, 15, s.aLim, s.gLim, 1)) : s.gLim + 1.5;
       const trim = clamp(cth, .0, 1);
-      const nzc = this.nzc = I.pitch >= 0 ? trim + I.pitch * (gmax - trim) : trim + I.pitch * (trim - s.gNeg);
+      const sp = landing || ground || !s.lag ? I.pitch : this.pcf + (I.pitch - this.pcf) * Math.min(1, dt / s.lag); this.pcf = sp; // heavier jets answer the stick with a lag
+      const nzc = this.nzc = sp >= 0 ? trim + sp * (gmax - trim) : trim + sp * (trim - s.gNeg);
       // low-speed: pitch-rate command so the stick stays effective; high speed: g command
       const err = nzc - this.nz;
       const slow = ramp(this.cas, 160, 330, 1, 0);
       if (!ground) this.nzI = clamp(this.nzI + (Math.abs(err) < 2.5 ? err : 0) * dt * .9 * (1 - slow * .7), -1.2, 1.2); else this.nzI = 0;
-      const qg = G / V * (nzc - cth * cph) + (err * (landing ? .55 : 1.25) + this.nzI) * G / V * (1 - slow * .6);
-      const ql = I.pitch * (landing ? 14 : 30) * D2R + G / V * (Math.max(cth, .1) - cth * cph) ;
+      const qg = G / V * (nzc - cth * cph) + (err * (landing ? .55 : 1.25 * (s.agi || 1)) + this.nzI) * G / V * (1 - slow * .6);
+      const ql = I.pitch * (landing ? 14 : s.qMax || 30) * D2R + G / V * (Math.max(cth, .1) - cth * cph) ;
       qc = lerp(qg, ql, slow);
       if (I.limiter) { // AoA limiter
         const lim = landing ? 21 : s.aLim - clamp(Math.abs(p) * R2D / 60, 0, 4);
@@ -130,7 +141,7 @@ export class Flight {
         qc = I.pitch * 11 * D2R; if (this.theta * R2D > 13.5 && I.pitch > 0) qc = Math.min(qc, (14 - this.theta * R2D) * 2 * D2R);
         if (this.wowN && I.pitch <= .05) qc = Math.min(qc, 0);
       }
-      const qd = (qc - q) * (landing || ground ? 7 : 10); // rad/s2
+      const qd = (qc - q) * (landing || ground ? 7 : 10 * (s.agi || 1)); // rad/s2
       const c0 = this.coeffs(0, 0, 0), damp = t1(A.DAMP[6], c0.ai) * s.c * q / (2 * V);
       const mg = ground ? (this.Mg || 0) * clamp(I.pitch * 4, 0, 1) : 0; // wheel-reaction feed-forward for rotation and aerobraking
       const need = (qd * s.Iyy - mg - (s.Izz - s.Ixx) * p * r - s.Ixz * (r * r - p * p)) / (qS * s.c) - damp;
@@ -140,7 +151,7 @@ export class Flight {
       // roll
       const am = Math.abs(ad); pc *= clamp(this.qbar / (landing ? 9000 : 7000), .12, 1) * ramp(am, 12, 26, 1, I.limiter ? .22 : .5); if (landing) pc = clamp(pc, -167 * D2R, 167 * D2R) * .75;
       if (ground) pc = 0;
-      const pd = (pc - p) * (landing ? 5.5 : 9), cl0 = c0.cl + (s.b / (2 * V)) * (t1(A.DAMP[5], c0.ai) * p + t1(A.DAMP[4], c0.ai) * r);
+      const pd = (pc - p) * (landing ? 5.5 : 9 * (s.agi || 1)), cl0 = c0.cl + (s.b / (2 * V)) * (t1(A.DAMP[5], c0.ai) * p + t1(A.DAMP[4], c0.ai) * r);
       // yaw: co-ordinated about the velocity vector, rudder pedal commands sideslip
       const bc = I.yaw * ramp(am, 15, 28, 8, 1) * D2R * -1, rc = p * Math.tan(clamp(this.alpha, -.3, .8)) + G / V * sph * cth / Math.max(Math.cos(this.alpha), .3) + (this.beta - bc) * 1.6;
       const rd = ground ? (I.yaw * 6 * D2R * clamp(this.gs / 30, 0, 1) - r) * 3 : (rc - r) * 4;

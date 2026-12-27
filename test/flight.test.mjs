@@ -1,5 +1,5 @@
 // Flight-model checks against published F-16C numbers. Run: node test/flight.test.mjs
-import { Flight, atmosphere, F16, KT, FT, R2D, D2R } from '../game/src/flight.js';
+import { Flight, atmosphere, F16, KAAN, KT, FT, R2D, D2R } from '../game/src/flight.js';
 const H = 1 / 120; let bad = 0;
 const ok = (n, v, a, b, u = '') => { const p = v >= a && v <= b; if (!p) bad++; console.log(`${p ? 'OK  ' : 'FAIL'} ${n}: ${v.toFixed(2)} ${u} [${a}..${b}]`); };
 const air = (ftAlt, mach, o = {}) => { const f = new Flight(); const h = ftAlt / FT; f.reset({ pos: [0, 0, -h], speed: mach * atmosphere(h).a, gear: false, ...o }); return f; };
@@ -31,4 +31,14 @@ for (const [ft, m0, lo, hi] of [[500, .9, 1.1, 1.25], [36000, 1.4, 1.85, 2.1], [
 { const f = air(300, .5); f.fuel = 0; run(f, 20, () => level(f, 100)); ok('flame-out rpm', f.rpm, -.3, .35); }
 { // wind-milling robustness: random stick, must stay finite
   let fin = 1; for (let k = 0; k < 6; k++) { const f = air(25000, .6); let s = k * 97 + 1; run(f, 40, () => { if (Math.random() < .02) { f.input.pitch = Math.random() * 2 - 1; f.input.roll = Math.random() * 2 - 1; f.input.yaw = Math.random() * 2 - 1; f.input.throttle = Math.random(); f.input.limiter = Math.random() < .5; } }); if (![...f.p, ...f.v, ...f.w].every(Number.isFinite) || Math.hypot(...f.w) > 12) fin = 0; } ok('fuzz finite', fin, 1, 1); }
+{ // KAAN: heavier, slower and lazier than the F-16, still able to take off, turn and land
+  const K = { F16, KAAN }, r = {};
+  for (const n in K) { const sp = K[n], mk = (h, m) => { const f = new Flight(sp); f.reset({ pos: [0, 0, -h], speed: m * atmosphere(h).a, gear: false }); return f; }, o = r[n] = {};
+    for (const [k, h, m] of [['lo', 150, .95], ['hi', 11000, 1.5]]) { const f = mk(h, m); run(f, 150, () => { f.fuel = sp.fuelMax * .5; f.input.throttle = 1; level(f, h); }); o[k] = f.mach; }
+    { const f = mk(1500, .75); f.input.throttle = .8; let p = 0; run(f, 1.5, () => { f.input.roll = 1; p = Math.max(p, f.w[0] * R2D); }); o.roll = p; }
+    { const f = mk(1000, .8); f.fuel = sp.fuelMax * .5; f.input.throttle = 1; let t5 = 9; run(f, 4, (f, t) => { f.input.pitch = 1; if (f.nz > 5 && t5 === 9) t5 = t; }); o.g = f.maxG; o.t5 = t5; } }
+  const a = r.F16, k = r.KAAN; ok('KAAN max Mach high', k.hi, 1.7, 1.85, 'M'); ok('KAAN max Mach low', k.lo, 1.05, a.lo - .03, 'M'); ok('KAAN roll rate', k.roll, 170, a.roll * .75, 'deg/s'); ok('KAAN max g', k.g, 7, 8, 'g'); ok('KAAN time to 5 g vs F-16', k.t5 / a.t5, 1.05, 4, 'x');
+  const f = new Flight(KAAN); f.reset({ pos: [0, 0, -2.14] }); run(f, 4, () => { f.input.brake = 1; }); ok('KAAN sits still', f.gs, 0, .3); ok('KAAN static pitch', f.theta * R2D, -2, 2, 'deg'); f.input.brake = 0;
+  let lo; run(f, 30, () => { f.input.throttle = 1; f.input.pitch = f.cas > 140 ? (f.wow ? .6 : Math.max(-.2, Math.min(1, (10 * D2R - f.theta) * 4))) : 0; if (!lo && f.events.some(e => e.t === 'liftoff')) lo = f.cas; }); ok('KAAN lift-off', lo || 0, 135, 180, 'KCAS'); ok('KAAN climbs away', f.crashed ? 0 : f.alt, 150, 9999, 'm');
+}
 console.log(bad ? `${bad} FAILED` : 'ALL OK'); process.exit(bad ? 1 : 0);

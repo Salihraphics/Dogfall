@@ -1,20 +1,20 @@
-"""Game export: python3 export.py <lod>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
+"""Game export: python3 export.py <0|1|2|kaan>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
 import bpy, sys, os
-HERE = os.path.dirname(os.path.abspath(__file__)); L = int(sys.argv[1]); OUT = f'{HERE}/../game/public/assets/f16_lod{L}.glb'
-bpy.ops.wm.open_mainfile(filepath=f'{HERE}/f16.blend' if L == 0 else f'{HERE}/tex/_lod1.blend'); S = bpy.context.scene; S.frame_set(1)
+HERE = os.path.dirname(os.path.abspath(__file__)); KAAN = sys.argv[1] == 'kaan'; L = 1 if KAAN else int(sys.argv[1]); OUT = f"{HERE}/../game/public/assets/{'kaan' if KAAN else f'f16_lod{L}'}.glb"
+bpy.ops.wm.open_mainfile(filepath=f'{HERE}/tex/_kaan.blend' if KAAN else f'{HERE}/f16.blend' if L == 0 else f'{HERE}/tex/_lod1.blend'); S = bpy.context.scene; S.frame_set(1)
 def drop(o): bpy.data.objects.remove(o)
 for o in list(bpy.data.objects):
     if o.name == 'Afterburner' or (L == 2 and o.type == 'MESH' and (o.users_collection[0].name == 'Cockpit' and not o.name.startswith(('Canopy_Glass', 'Canopy_Aft_Glass', 'Pilot_Suit', 'Pilot_Helmet', 'Ejection', 'Instrument', 'Glareshield')) or o.name.startswith(('AoA', 'Antennas', 'Radome', 'Turbine', 'Fan_', 'Flameholder', 'Bay_', 'Gun_', 'Nozzle_Collar_Bolts')) or 'Hydraulics' in o.name)): drop(o)
 g = bpy.data.materials['Canopy_Glass']; g.node_tree.nodes.clear()
 for n in ('Canopy_Glass', 'HUD_Glass'):   # alpha glass for the realtime renderer
     m = bpy.data.materials[n]; nt = m.node_tree; nt.nodes.clear(); p = nt.nodes.new('ShaderNodeBsdfPrincipled'); q = nt.nodes.new('ShaderNodeOutputMaterial'); nt.links.new(p.outputs[0], q.inputs[0]); p.inputs['Base Color'].default_value = (.05, .055, .06, 1); p.inputs['Roughness'].default_value = .05; p.inputs['Alpha'].default_value = .28 if n[0] == 'C' else .12; m.surface_render_method = 'BLENDED'
-px = {0: 2048, 1: 1024, 2: 512}[L]
+px = 2048 if KAAN else {0: 2048, 1: 1024, 2: 512}[L]
 for im in bpy.data.images:
-    if im.size[0] > px: im.scale(px, px)
+    if im.size[0] > px: im.scale(px, px*im.size[1]//im.size[0])
 if L:
     r = {1: .32, 2: .16}[L]
     for o in bpy.data.objects:
-        if o.type == 'MESH' and len(o.data.polygons) > 60:
+        if o.type == 'MESH' and len(o.data.polygons) > 60 and not o.get('keep'):
             if o.data.shape_keys:
                 if L == 1: continue
                 o.shape_key_clear()
