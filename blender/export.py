@@ -1,7 +1,7 @@
-"""Game export: python3 export.py <0|1|2|kaan>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
+"""Game export: python3 export.py <0|1|2|kaan|f15>  -> ../game/public/assets/f16_lodN.glb (0 = hero, 1 = mid, 2 = far)"""
 import bpy, sys, os
-HERE = os.path.dirname(os.path.abspath(__file__)); KAAN = sys.argv[1] == 'kaan'; L = 1 if KAAN else int(sys.argv[1]); OUT = f"{HERE}/../game/public/assets/{'kaan' if KAAN else f'f16_lod{L}'}.glb"
-bpy.ops.wm.open_mainfile(filepath=f'{HERE}/tex/_kaan.blend' if KAAN else f'{HERE}/f16.blend' if L == 0 else f'{HERE}/tex/_lod1.blend'); S = bpy.context.scene; S.frame_set(1)
+HERE = os.path.dirname(os.path.abspath(__file__)); KAAN = '' if sys.argv[1].isdigit() else sys.argv[1]; L = 1 if KAAN else int(sys.argv[1]); OUT = f"{HERE}/../game/public/assets/{KAAN if KAAN else f'f16_lod{L}'}.glb"
+bpy.ops.wm.open_mainfile(filepath=f'{HERE}/tex/_{KAAN}.blend' if KAAN else f'{HERE}/f16.blend' if L == 0 else f'{HERE}/tex/_lod1.blend'); S = bpy.context.scene; S.frame_set(1)
 def drop(o): bpy.data.objects.remove(o)
 for o in list(bpy.data.objects):
     if o.name == 'Afterburner' or (L == 2 and o.type == 'MESH' and (o.users_collection[0].name == 'Cockpit' and not o.name.startswith(('Canopy_Glass', 'Canopy_Aft_Glass', 'Pilot_Suit', 'Pilot_Helmet', 'Ejection', 'Instrument', 'Glareshield')) or o.name.startswith(('AoA', 'Antennas', 'Radome', 'Turbine', 'Fan_', 'Flameholder', 'Bay_', 'Gun_', 'Nozzle_Collar_Bolts')) or 'Hydraulics' in o.name)): drop(o)

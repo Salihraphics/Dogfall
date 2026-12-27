@@ -5,7 +5,8 @@ const MOVE = /^(LE_Flap|Flaperon|Aileron|Stabilator|Rudder|Speedbrake|Nose_|Main
 // hinge axes: +angle = trailing edge down (surfaces), right-hand side; mirrored for the left
 const AX = { LE_Flap: V(3.26, 0, 2.3935), Flaperon: V(2.19, 0, .395), Stabilator: V(1, -.176, 0), Rudder: V(0, 1.78, .6438) };
 const F16K = { ax: AX, eng: [0], fz: 5, hz: 4.55, hy: .02, eye: [0, .93, -4.52], gz: 1.92, k: 1, wr: .345 };
-export const RIG = { f16: F16K, kaan: { ax: { LE_Flap: V(1, 0, .782), Flaperon: V(1, 0, -.043), Aileron: V(1, 0, -.043), Stabilator: V(1, 0, 0), Rudder: V(1.12, 2.40, 1.299) }, eng: [-.74, .74], fz: 6.35, hz: 5.9, hy: .02, eye: [0, 1.41, -6.60], gz: 2.2, k: 1.36, wr: .466 } };
+export const RIG = { f16: F16K, kaan: { ax: { LE_Flap: V(1, 0, .782), Flaperon: V(1, 0, -.043), Aileron: V(1, 0, -.043), Stabilator: V(1, 0, 0), Rudder: V(1.12, 2.40, 1.299) }, eng: [-.74, .74], fz: 6.35, hz: 5.9, hy: .02, eye: [0, 1.41, -6.60], gz: 2.2, k: 1.36, wr: .466 },
+  f15: { ax: { LE_Flap: V(1, 0, 0), Flaperon: V(1.94, -.14, .417), Aileron: V(1.76, -.127, .741), Stabilator: V(1, 0, 0), Rudder: V(0, 2.9, .866) }, eng: [-.75, .75], fz: 6.65, hz: 6.2, hy: -.30, eye: [0, .98, -6.37], gz: 2.4, k: 1.36, wr: .5, sbr: 0 } };
 export class Jet {
   static async load(url, id = 'f16') { const g = await new GLTFLoader().loadAsync(url); return new Jet(g, RIG[id]); }
   constructor(g, rig) {
@@ -33,7 +34,7 @@ export class Jet {
   update(f, dt) {
     this.t += dt; const m = v => this.ax.set(v.x, -v.y, -v.z), g = f.gearPos; this.mx.setTime((25 + (1 - g) * 99) / 30);
     const AX = this.rig.ax, el = f.el * D, da = f.ail * D * .25, a = f.ail * D, tf = f.tef * 20 * D, lf = -f.lef * D;
-    this.rot('Stabilator_R', AX.Stabilator, el + da); this.rot('Stabilator_L', m(AX.Stabilator), el - da); this.rot('Flaperon_R', AX.Flaperon, tf + a); this.rot('Flaperon_L', m(AX.Flaperon), tf - a); this.rot('LE_Flap_R', AX.LE_Flap, lf); this.rot('LE_Flap_L', m(AX.LE_Flap), lf); this.rot('Aileron_R', AX.Aileron, a); this.rot('Aileron_L', AX.Aileron && m(AX.Aileron), -a); if (this.n.Rudder) this.rot('Rudder', AX.Rudder, -f.rud * D); else { const t = f.sb * 32 * D, r = -f.rud * D; this.rot('Rudder_R', AX.Rudder, r + t); this.rot('Rudder_L', this.ax.set(-AX.Rudder.x, AX.Rudder.y, AX.Rudder.z), r - t); }
+    this.rot('Stabilator_R', AX.Stabilator, el + da); this.rot('Stabilator_L', m(AX.Stabilator), el - da); this.rot('Flaperon_R', AX.Flaperon, tf + a); this.rot('Flaperon_L', m(AX.Flaperon), tf - a); this.rot('LE_Flap_R', AX.LE_Flap, lf); this.rot('LE_Flap_L', m(AX.LE_Flap), lf); this.rot('Aileron_R', AX.Aileron, a); this.rot('Aileron_L', AX.Aileron && m(AX.Aileron), -a); if (this.n.Rudder) this.rot('Rudder', AX.Rudder, -f.rud * D); else { const t = f.sb * (this.rig.sbr ?? 32) * D, r = -f.rud * D; this.rot('Rudder_R', AX.Rudder, r + t); this.rot('Rudder_L', this.ax.set(-AX.Rudder.x, AX.Rudder.y, AX.Rudder.z), r - t); }
     this.ax.set(1, 0, 0); const sb = f.sb * 60 * D; for (const s of ['R', 'L']) { this.rot('Speedbrake_Upper_' + s, this.ax, -sb); this.rot('Speedbrake_Lower_' + s, this.ax, sb); }
     this.spin += (f.wow ? f.gs : f.spinV || 0) * dt / this.rig.wr; f.spinV = f.wow ? f.gs : (f.spinV || 0) * (1 - dt * .8);
     const N = this.n, B = this.base; for (const [ax, w, i] of [['Main_Axle_L', 'Main_Wheel_L', 1], ['Main_Axle_R', 'Main_Wheel_R', 2]]) { if (N[ax]) N[ax].position.copy(B[ax].p).y += f.comp[i] * .85 / N[ax].parent.scale.y; for (const p of ['_Tyre', '_Rim', '_Hub']) if (N[w + p]) N[w + p].rotation.x = -this.spin; }

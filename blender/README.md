@@ -21,3 +21,8 @@ Nozzle: shape key `Open`. `Afterburner` is hidden in renders until enabled.
 `kaan/kshape.py` (surfaces), `kaan/kskin.py` (atlases `tex/k_*.png`), `kaan/build.py` (writes `tex/_kaan.blend`; needs `tex/_lod1.blend` from
 `LOD=1 python3 build.py`, whose cockpit, pilot, nozzles and gear legs are re-fitted), `kaan/render.py`, then `export.py kaan`.
 Shape follows published photographs and dimensions (20.3 m long, 13.4 m span); it is an approximation, not a manufacturer model.
+
+## F-15C
+
+`f15/eshape.py`, `f15/eskin.py` (atlases `tex/e_*.png`), `f15/build.py` (writes `tex/_f15.blend`, same F-16 parts re-fitted), then `export.py f15`;
+render with `JET=f15 python3 kaan/render.py <view> <out>`. Stations scaled from a published three-view (19.43 m long, 13.05 m span).

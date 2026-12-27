@@ -45,6 +45,15 @@ export const KAAN = {
   gear: [{ x: 5.7, y: 0, z: 2.2, k: 4.2e5, d: 5e4, steer: 1 }, { x: -.9, y: -1.6, z: 2.2, k: 1.15e6, d: 1.8e5 }, { x: -.9, y: 1.6, z: 2.2, k: 1.15e6, d: 1.8e5 }],
   body: [{ x: -7.0, y: -.74, z: .55, n: 'nozul' }, { x: -7.0, y: .74, z: .55, n: 'nozul' }, { x: 11.3, y: 0, z: 0, n: 'burun' }, { x: 6, y: 0, z: 1.0, n: 'hava alığı' }, { x: -2.9, y: -6.6, z: 0, n: 'sol kanat' }, { x: -2.9, y: 6.6, z: 0, n: 'sağ kanat' }, { x: -7.2, y: 0, z: -2.9, n: 'kuyruk' }],
 };
+// F-15C: size, weights, fuel and top speeds are published; inertias, installed thrust and response rates are estimates.
+export const F15 = {
+  name: 'F-15C', S: 56.5, b: 13.05, c: 4.86,
+  Ixx: 39000, Iyy: 224000, Izz: 255000, Ixz: 700, empty: 13154, fuelMax: 6103,
+  mil: 124000, max: 211000, tsfcMil: .73, tsfcAB: 2.1, idleFF: 1700,
+  gLim: 9, gNeg: -3, aLim: 25, pMax: 255, qMax: 25, agi: .8, lag: .13, cd0: 0, wd: .8, inl: .62, /* variable-ramp intakes keep their pressure recovery above Mach 1.3 */ vGear: 300, vne: 800, mmo: 2.5,
+  gear: [{ x: 4.65, y: 0, z: 2.4, k: 3.3e5, d: 4e4, steer: 1 }, { x: -.8, y: -1.6, z: 2.4, k: 9e5, d: 1.4e5 }, { x: -.8, y: 1.6, z: 2.4, k: 9e5, d: 1.4e5 }],
+  body: [{ x: -6.9, y: -.75, z: .9, n: 'nozul' }, { x: -6.9, y: .75, z: .9, n: 'nozul' }, { x: 11, y: 0, z: .5, n: 'burun' }, { x: 3.5, y: 0, z: 1.07, n: 'hava alığı' }, { x: -3, y: -6.4, z: .2, n: 'sol kanat' }, { x: -3, y: 6.4, z: .2, n: 'sağ kanat' }, { x: -7.3, y: 0, z: -3.1, n: 'kuyruk' }],
+};
 export class Flight {
   constructor(spec = F16) {
     this.spec = spec; this.ground = () => ({ h: 0, hard: true, water: false });
@@ -174,7 +183,7 @@ export class Flight {
     if (!run) this.rpm += (-.25 - this.rpm) * dt * .3; else this.rpm += clamp(mil - this.rpm, -dt * .30, dt * lerp(.16, .45, clamp(this.rpm, 0, 1)));
     this.ab += clamp((this.rpm > .97 ? abc : 0) - this.ab, -dt * 1.6, dt * .8);
     const kft = this.alt * FT / 1000, M = this.mach, r = clamp(this.rpm, 0, 1);
-    const tm = s.mil * thrustFrac(A.MIL, M, kft), tx = s.max * thrustFrac(A.MAX, M, kft), idle = run ? s.mil * (.045 - .06 * M) * Math.exp(-kft / 40) : -s.mil * .06 * M;
+    const inl = 1 + (s.inl || 0) * clamp(M - 1.3, 0, 1.3), tm = s.mil * thrustFrac(A.MIL, M, kft) * inl, tx = s.max * thrustFrac(A.MAX, M, kft) * inl, idle = run ? s.mil * (.045 - .06 * M) * Math.exp(-kft / 40) : -s.mil * .06 * M;
     this.T = lerp(idle, tm, Math.pow(r, 1.35)) + (tx - tm) * this.ab;
     const den = Math.exp(-kft / 35);
     const ff = run ? s.idleFF * den * (1 - r) + s.tsfcMil * tm / 4.448 * Math.pow(r, 1.35) + (s.tsfcAB * tx - s.tsfcMil * tm) / 4.448 * this.ab : 0;
