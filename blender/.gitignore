@@ -1,0 +1,3 @@
+tex/_*
+*.blend1
+__pycache__
