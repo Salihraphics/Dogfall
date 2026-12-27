@@ -12,13 +12,13 @@ px = {0: 2048, 1: 1024, 2: 512}[L]
 for im in bpy.data.images:
     if im.size[0] > px: im.scale(px, px)
 if L:
-    r = {1: .55, 2: .16}[L]
+    r = {1: .32, 2: .16}[L]
     for o in bpy.data.objects:
         if o.type == 'MESH' and len(o.data.polygons) > 60:
             if o.data.shape_keys:
                 if L == 1: continue
                 o.shape_key_clear()
-            m = o.modifiers.new('lod', 'DECIMATE'); m.ratio = (.45 if L == 1 else .15) if o.name == 'Airframe' else r; o.modifiers.move(len(o.modifiers)-1, 0)
+            m = o.modifiers.new('lod', 'DECIMATE'); m.ratio = (.34 if L == 1 else .15) if o.name == 'Airframe' else r; o.modifiers.move(len(o.modifiers)-1, 0)
     dg = bpy.context.evaluated_depsgraph_get()
 tri = 0
 dg = bpy.context.evaluated_depsgraph_get()

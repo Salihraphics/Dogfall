@@ -7,14 +7,15 @@ const hash = n => { const s = Math.sin(n * 127.1 + 11.7) * 43758.5453; return s 
 export const TIMES = {
   day: { sun: [-.42, .78, .46], sunC: [1.0, .95, .86], amb: [.50, .60, .74], zen: [.10, .25, .56], hor: [.60, .73, .86], haze: 1, mie: .35, expo: 1.0 },
   sunset: { sun: [-.93, .165, .33], sunC: [1.0, .60, .30], amb: [.36, .37, .50], zen: [.10, .17, .38], hor: [.86, .58, .40], haze: 1.25, mie: 1.0, expo: 1.08 },
-  morning: { sun: [.86, .33, .38], sunC: [1.0, .82, .62], amb: [.44, .52, .66], zen: [.12, .26, .54], hor: [.80, .78, .77], haze: 1.6, mie: .7, expo: 1.0 },
+  morning: { sun: [.86, .33, .38], sunC: [1.0, .82, .62], amb: [.44, .52, .66], zen: [.12, .26, .54], hor: [.80, .78, .77], haze: 1.0, mie: .7, expo: 1.0 },
 };
 export const U = { sunD: { value: new THREE.Vector3(0, 1, 0) }, sunC: { value: new THREE.Color() }, amb: { value: new THREE.Color() }, zen: { value: new THREE.Color() }, hor: { value: new THREE.Color() }, haze: { value: 1 }, mie: { value: .5 }, time: { value: 0 }, noise: { value: null }, wave: { value: null }, camP: { value: new THREE.Vector3() }, shP: { value: new THREE.Vector4() } };
 const C = `uniform vec3 sunD,sunC,amb,zen,hor,camP; uniform float haze,mie,time;
 vec3 skyc(vec3 d){ float h=max(d.y,0.); float s=max(dot(d,sunD),0.); vec3 c=mix(hor,zen,1.-exp(-h*4.2)); c=mix(c,hor*1.04,exp(-h*16.)*.75); c+=sunC*(pow(s,6.)*.16+pow(s,48.)*.28)*mie; return c; }
 vec3 fogit(vec3 c,vec3 rel){ float dist=length(rel); vec3 d=rel/dist; float Hs=1500.; float k=2.6e-5*haze; float dy=rel.y/Hs; float f=abs(dy)<.001?1.:(1.-exp(-dy))/dy; float od=k*exp(-camP.y/Hs)*f*dist+2.6e-6*dist; vec3 fc=skyc(vec3(d.x,max(d.y,.0)*.6+.015,d.z)); return mix(c,fc,1.-exp(-od)); }
 vec3 fin(vec3 c){ return c; }`;
-const OUT = `#include <tonemapping_fragment>\n#include <colorspace_fragment>`;
+const OUT = `
+#include <tonemapping_fragment>\n#include <colorspace_fragment>`;
 const base = u => ({ sunD: U.sunD, sunC: U.sunC, amb: U.amb, zen: U.zen, hor: U.hor, haze: U.haze, mie: U.mie, time: U.time, camP: U.camP, ...u });
 function noiseTex(n = 256) { // R: fbm, GB: normal of a wave-like height field; tileable
   const mk = (seed, oct, f0) => { const a = new Float32Array(n * n); let amp = 1, f = f0; for (let o = 0; o < oct; o++, amp *= .55, f *= 2) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const X = x / n * f, Y = y / n * f, i = X | 0, j = Y | 0, u = X - i, v = Y - j, s = u * u * (3 - 2 * u), t = v * v * (3 - 2 * v), h = (a, b) => hash((a % f) * 57.3 + (b % f) * 131.9 + seed + o * 17); a[y * n + x] += amp * lerp(lerp(h(i, j), h(i + 1, j), s), lerp(h(i, j + 1), h(i + 1, j + 1), s), t); } let m = 1e9, M = -1e9; for (const v of a) { m = Math.min(m, v); M = Math.max(M, v); } return a.map(v => (v - m) / (M - m)); };
@@ -202,6 +203,7 @@ export class World {
     const x0 = i * 400 - W / 2, z0 = j * 400 - H / 2, o = [], e = []; for (let b = 0; b < 20; b++) for (let a = 0; a < 20; a++) { const u = i * 20 + a, v = j * 20 + b; if (u < 0 || v < 0 || u >= 3200 || v >= 2560) continue; const k = v * 3200 + u; if (!(this.tree[k >> 3] >> (k & 7) & 1)) continue; for (let n = 0; n < 2; n++) { const s = k * 2 + n, x = a * 20 + hash(s) * 20, z = b * 20 + hash(s + .37) * 20; o.push(x, this.hAt(x0 + x, z0 + z) - .8, z, 3.4 + hash(s + .7) * 3.2); e.push(.8 + hash(s + .2) * .9, hash(s + .9)); } }
     if (!o.length) return null; const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', this.tg.attributes.position); g.setAttribute('normal', this.tg.attributes.normal); g.setAttribute('o', new THREE.InstancedBufferAttribute(new Float32Array(o), 4)); g.setAttribute('e', new THREE.InstancedBufferAttribute(new Float32Array(e), 2)); g.instanceCount = o.length / 4; const y = this.hAt(x0 + 200, z0 + 200); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(200, y, 200), 380); const m = new THREE.Mesh(g, this.tMat); m.position.set(x0, 0, z0); this.root.add(m); return m;
   }
+  detail(k) { this.q0 ??= { ...this.q }; const o = this.q0; this.bFar = o.city * k; this.bMat.uniforms.R.value = this.bFar; this.q.terrain = o.terrain * k; if (this.trees) { this.q.trees = Math.max(300, o.trees * k); this.tMat.uniforms.R.value = this.q.trees; } }
   update(cam, dt, budget = 2) {
     this.t += dt; U.time.value = this.t; U.camP.value.copy(cam.position); const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     let left = budget; const S = this.q.terrain;
